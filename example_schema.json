@@ -1,0 +1,20 @@
+{
+  "title": "Orders",
+  "updated_at_column_location": "last_updated_date",
+  "properties": {
+    "$order_id": { "type": "string" },
+    "last_updated_date": { "type": "timestamp" },
+    "total_price": { "type": "number" },
+    "order_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "order_line_id": { "type": "string" },
+          "quantity": { "type": "integer" }
+        }
+      }
+    },
+    "marketplace_code": { "type": "string" }
+  }
+}
