@@ -3,3 +3,4 @@ __pycache__/
 .env
 *.json
 !example_schema.json
+*.db
