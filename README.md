@@ -3,7 +3,7 @@
 My notes on building a data pipeline, from an API to a data warehouse.
 The worked example copies marketplace orders from the Mirakl API into BigQuery.
 This is a generic learning project with practice code. It has not been run against a real Mirakl site or BigQuery;
-the Python tests use a fake API. Check API parameters in Mirakl's documentation.
+it runs locally against a fake API and SQLite. Check API parameters in Mirakl's documentation.
 
 ```
 Mirakl API -> Python job -> import table (raw JSON) -> SQL -> orders table -> business tables
@@ -15,6 +15,11 @@ Mirakl API -> Python job -> import table (raw JSON) -> SQL -> orders table -> bu
 | `test_pipeline.py` | Tests using a fake API, no keys needed |
 | `transform.sql` | Creates typed, de-duplicated orders |
 | `example_schema.json` | Example of describing a table with JSON |
+| `fake_api.py` | Pretend marketplace API with made-up orders |
+| `local_warehouse.py` | SQLite stand-in for BigQuery |
+| `dags/orders_pipeline.py` | Airflow schedule: extract, transform, check |
+| `Dockerfile`, `compose.yaml` | Run it all in containers |
+| `test_local_stack.py` | Tests for the fake API and local warehouse |
 
 ## The steps
 
@@ -109,7 +114,53 @@ Running more often gives fresher data but makes more API calls, which are limite
 Frequency is separate from the **look-back window**, the number of days each run re-reads.
 If old orders show the wrong status, the window is usually the problem.
 
-## Try it
+## Run it with Docker and Airflow
+
+Everything uses made-up data. You need no API key or cloud account.
+
+```
+fake-api container  <--  airflow container  -->  warehouse.db (SQLite, on a Docker volume)
+```
+
+1. Install [Docker Desktop](https://docs.docker.com/desktop/) and open it.
+2. In this folder, build and start both containers:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open <http://localhost:8080>, find `orders_pipeline` and switch it on. The latest scheduled run starts by itself.
+4. In another terminal, look at the result:
+
+   ```bash
+   docker compose exec airflow python -c "import os, sqlite3; print(sqlite3.connect(os.environ['WAREHOUSE_PATH']).execute('SELECT marketplace_code, order_state, COUNT(*) FROM orders GROUP BY 1, 2').fetchall())"
+   ```
+
+5. Press Ctrl+C to stop. To also delete the containers and data: `docker compose down --volumes`
+
+After changing code, run step 2 again: the code is copied into the image when it is built.
+
+### The words
+
+| Word | Meaning |
+|---|---|
+| Image | A packaged program with everything it needs. The `Dockerfile` is its recipe |
+| Container | A running copy of an image |
+| Volume | Storage that survives when a container is replaced |
+| DAG | A set of Airflow tasks and the order they run in |
+| Retry | Airflow tries a failed task again, here 3 times, 1 minute apart |
+| Backfill | Running the pipeline again for past dates |
+
+### Exercises
+
+1. **Outage.** Run `docker compose stop fake-api`, then trigger the DAG. Watch the retries, run `docker compose start fake-api`, and see it recover.
+2. **Idempotency.** Trigger the DAG twice. Why does `import` grow while `orders` does not?
+3. **Look-back.** Set `LOOKBACK` to 1 day and rebuild. If the pipeline were down for 3 days, which changes would you lose?
+4. **Backfill.** Each run always reads the 14 days before *now*. Why does that make a backfill useless, and how would you fix it?
+
+This setup is for learning. Production Airflow needs a login, a proper database and separate services.
+
+## Run the tests
 
 ```bash
 python3 -m unittest -v

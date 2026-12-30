@@ -1,0 +1,28 @@
+services:
+  fake-api:
+    build: .
+    entrypoint: ["python", "/opt/airflow/src/fake_api.py"]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8000/health"]
+      interval: 5s
+      retries: 10
+
+  airflow:
+    build: .
+    command: standalone  # all of Airflow in one container: for learning, not production
+    depends_on:
+      fake-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"  # reachable from this computer only
+    environment:
+      API_BASE_URL: http://fake-api:8000
+      API_KEY: practice-key  # the fake API accepts anything; never put a real key here
+      WAREHOUSE_PATH: /opt/airflow/data/warehouse.db
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"  # no login, local use only
+    volumes:
+      - warehouse:/opt/airflow/data
+
+volumes:
+  warehouse:
